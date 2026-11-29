@@ -17,11 +17,12 @@ export const Listy = (props: {
   const placeholderHeight = fixedRows.length * ROW_HEIGHT;
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    container.current?.addEventListener('scroll', (e: Event) => {
+    if (!container.current) return;
+    container.current.onscroll = (e: Event) => {
       const scrollTop = (e.target as HTMLElement).scrollTop;
       setStart(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN));
       setEnd(Math.min(fixedRows.length, Math.ceil((scrollTop + height) / ROW_HEIGHT) + OVERSCAN));
-    })
+    }
   }, [])
   return (
     <div className="list" ref={container} style={{ height }}>
