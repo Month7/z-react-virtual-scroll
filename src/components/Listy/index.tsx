@@ -1,0 +1,34 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { fixedRows, ROW_HEIGHT } from '../../data';
+import './index.css';
+
+export const Listy = (props: {
+  height: number;
+}) => {
+  const { height } = props;
+  const [start, setStart] = useState(0);
+  
+  const [end, setEnd] = useState(Math.ceil(height / ROW_HEIGHT));
+  const visibleRows = useMemo(() => fixedRows.slice(start, end), [start, end]);
+  const innerTransform = useMemo(() => `translateY(${start * ROW_HEIGHT}px)`, [start]);
+  const placeholderHeight = fixedRows.length * ROW_HEIGHT;
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    container.current?.addEventListener('scroll', (e: Event) => {
+      const scrollTop = (e.target as HTMLElement).scrollTop;
+      setStart(Math.floor(scrollTop / ROW_HEIGHT));
+      setEnd(Math.ceil((scrollTop + height) / ROW_HEIGHT));
+    })
+  }, [])
+  return (
+    <div className="list" ref={container} style={{ height }}>
+      <div className="placeholder" style={{ height: placeholderHeight }}>
+        <div className="inner" style={{ transform: innerTransform }}>
+          {visibleRows.map(row => (
+            <div className="item" key={row.id}>{row.text}</div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

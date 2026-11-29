@@ -1,0 +1,25 @@
+/* 参照 antd(rc-virtual-list / Select 下拉) 的视觉风格 */
+.list {
+  width: 320px;
+ 
+  overflow-y: auto;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  padding: 4px 0;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.88);
+  box-sizing: border-box;
+}
+
+.item {
+  height: 32px;
+  line-height: 32px;
+  padding: 0 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.item:hover {
+  background: #f5f5f5;
+}
