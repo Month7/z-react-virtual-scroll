@@ -18,6 +18,11 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  background: #e6f4ff;
+}
+
+.item:nth-child(even) {
+  background: #bae0ff;
 }
 
 .item:hover {

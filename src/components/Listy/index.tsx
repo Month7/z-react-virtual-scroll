@@ -1,35 +1,41 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { fixedRows, ROW_HEIGHT } from '../../data';
+import { useEffect, useRef } from 'react';
+import { VarRow } from '../../data';
+import { useVirtualWindow } from './useVirtualWindow';
 import './index.css';
-
-/** 预渲染行数 */
-const OVERSCAN = 5;
 
 export const Listy = (props: {
   height: number;
+  rows: VarRow[]
 }) => {
-  const { height } = props;
-  const [start, setStart] = useState(0);
-  
-  const [end, setEnd] = useState(Math.ceil(height / ROW_HEIGHT) + OVERSCAN);
-  const visibleRows = useMemo(() => fixedRows.slice(start, end), [start, end]);
-  const innerTransform = useMemo(() => `translateY(${start * ROW_HEIGHT}px)`, [start]);
-  const placeholderHeight = fixedRows.length * ROW_HEIGHT;
+  const { rows, height } = props;
+
+  const {
+    visibleRows,
+    innerTransform,
+    handleScrollTop,
+    totalHeight
+  } = useVirtualWindow(rows, height);
+
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!container.current) return;
-    container.current.onscroll = (e: Event) => {
-      const scrollTop = (e.target as HTMLElement).scrollTop;
-      setStart(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN));
-      setEnd(Math.min(fixedRows.length, Math.ceil((scrollTop + height) / ROW_HEIGHT) + OVERSCAN));
+    const el = container.current;
+    if (!el) {
+      return;
     }
-  }, [])
+    el.onscroll = handleScrollTop;
+    return () => {
+      el.onscroll = null;
+    };
+  }, [handleScrollTop])
   return (
     <div className="list" ref={container} style={{ height }}>
-      <div className="placeholder" style={{ height: placeholderHeight }}>
-        <div className="inner" style={{ transform: innerTransform }}>
+      {/* 占位：撑出真实总高，让滚动条反映全部内容 */}
+      <div className="placeholder" style={{ height: totalHeight }}>
+        {/* 切片容器：平移到切片起点行的顶边，钉在当前滚动位置 */}
+        <div className="inner" style={{ transform: `translateY(${innerTransform}px)` }}>
+          {/* 行高由数据决定，必须与 hook 里前缀和使用的 height 完全一致 */}
           {visibleRows.map(row => (
-            <div className="item" key={row.id}>{row.text}</div>
+            <div className="item" key={row.id} style={{ height: row.height }}>{row.text}</div>
           ))}
         </div>
       </div>
