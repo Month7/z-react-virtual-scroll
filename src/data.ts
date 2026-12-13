@@ -2,8 +2,9 @@
 
 /** 行数据：固定高度版，行高由全局常量 ROW_HEIGHT 决定，行内不携带高度信息 */
 export interface Row {
-  id: number
-  text: string
+  id: number;
+  text: string;
+  height?: number;
 }
 
 /** 定高列表：10 万条，每行固定 32px（高度由 Listy 的定高公式消费） */
@@ -31,4 +32,13 @@ export const varRows: VarRow[] = Array.from({ length: 1000 }, (_, i) => ({
   id: i,
   text: `Item ${i}`,
   height: i >= 100 && i < 180 ? 20 : Math.round(10 + rand() * 110),
+}))
+
+/**
+ * 高度未知列表：1000 条，不携带 height，真实高度由文本换行后自然撑开（1~5 行不等）
+ * 供「估算 + 测量回填」方案使用
+ */
+export const unknownRows: Row[] = Array.from({ length: 1000 }, (_, i) => ({
+  id: i,
+  text: Array.from({ length: 1 + Math.floor(rand() * 5) }, () => `Item ${i} 的一些文本内容`).join('，'),
 }))

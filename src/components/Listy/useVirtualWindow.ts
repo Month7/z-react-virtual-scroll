@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { VarRow } from "../../data";
+import { RefObject, useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { Row } from "../../data";
 
 /** 预渲染行数 */
 const OVERSCAN = 5;
@@ -8,20 +8,24 @@ const OVERSCAN = 5;
  * 不定高虚拟列表的可视窗口计算
  * 返回：切片范围 [startIndex, endIndex) 内的行、切片的像素偏移、总高、滚动回调
  */
-export const useVirtualWindow = (rows: VarRow[], height: number) => {
+export const useVirtualWindow = (rows: Row[], height: number, guessHeight: number, inner: RefObject<HTMLDivElement>) => {
   const [scrollTop, setScrollTop] = useState(0);
+  const [measured, setMeasured] = useState<Map<number, number>>(() => new Map());
+  const heights = useMemo(() => {
+    return rows.map(row => measured.get(row.id) ?? guessHeight);
+  }, [guessHeight, measured, rows]);
   /**
    * 前缀和（教科书版）：prefix[i] = h[0] + … + h[i]，即第 i 行的底边位置，长度 n。
    * 第 k 行占据 [prefix[k-1], prefix[k])，prefix[-1] 视为 0；总高 = prefix[n-1]。
    */
   const prefix = useMemo(() => {
     const result: number[] = new Array(rows.length);
-    result[0] = rows[0].height;
+    result[0] = heights[0];
     for (let i = 1; i < result.length; i++) {
-      result[i] = result[i - 1] + rows[i].height;
+      result[i] = result[i - 1] + heights[i];
     }
     return result;
-  }, [rows]);
+  }, [heights, rows.length]);
   /** 二分：最小 i 使 prefix[i] > scrollTop，即底边超过 scrollTop 的第一行 = scrollTop 所在行 */
   const findStartRow = useCallback((scrollTop: number) => {
     let left = 0;
@@ -75,11 +79,28 @@ export const useVirtualWindow = (rows: VarRow[], height: number) => {
   const visibleRows = useMemo(() => rows.slice(startIndex, endIndex), [rows, startIndex, endIndex]);
   /** 占位总高：最后一行的底边 */
   const totalHeight = prefix[prefix.length - 1];
+  useLayoutEffect(() => {
+    if (!inner.current) {
+      return;
+    }
+    const children = Array.from(inner.current.children);
+    children.forEach((item, index) => {
+      const row = visibleRows[index];
+      if (measured.has(row.id)) {
+        return;
+      }
+      setMeasured((prev) => {
+        const temp = new Map(prev);
+        temp.set(row.id, item.getBoundingClientRect().height);
+        return temp;
+      })
+    })
+  }, [inner, measured, visibleRows]);
   return {
-    prefix,
     innerTransform,
     totalHeight,
     handleScrollTop,
     visibleRows,
+    measured,
   };
 };

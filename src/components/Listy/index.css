@@ -9,6 +9,8 @@
   font-size: 14px;
   color: rgba(0, 0, 0, 0.88);
   box-sizing: border-box;
+  /* 测量回填会不断修正总高，关闭浏览器的滚动锚定，避免它和我们的 translateY 互相纠正 */
+  overflow-anchor: none;
 }
 
 .item {
@@ -27,4 +29,13 @@
 
 .item:hover {
   background: #f5f5f5;
+}
+
+/* 高度未知版：不限定高度，文本自动换行，行高由内容自然撑开 */
+.item-auto {
+  height: auto;
+  line-height: 20px;
+  padding: 6px 12px;
+  white-space: normal;
+  word-break: break-all;
 }

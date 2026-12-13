@@ -1,9 +1,9 @@
 import { Listy } from './components/Listy'
-import { varRows } from './data'
+import { unknownRows } from './data'
 
 function App() {
   return (
-    <Listy height={300} rows={varRows} />
+    <Listy height={300} rows={unknownRows} guessHeight={40} />
   )
 }
 
