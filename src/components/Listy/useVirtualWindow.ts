@@ -1,104 +1,80 @@
 import { RefObject, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { Row } from "../../data";
+import { createFixedLayout, createMeasuredLayout } from "./layouts";
 
 /** 预渲染行数 */
 const OVERSCAN = 5;
 
 /**
- * 不定高虚拟列表的可视窗口计算
- * 返回：切片范围 [startIndex, endIndex) 内的行、切片的像素偏移、总高、滚动回调
+ * 虚拟列表的可视窗口计算，同时支持定高和不定高：
+ * - 定高（传 rowHeight）：走纯算术布局，不测量、不建数组
+ * - 不定高（不传 rowHeight）：渲染后测量真实高度并回填，走前缀和 + 二分布局
  */
-export const useVirtualWindow = (rows: Row[], height: number, guessHeight: number, inner: RefObject<HTMLDivElement>) => {
+export const useVirtualWindow = (
+  rows: Row[],
+  height: number,
+  /** 定高模式的行高；不定高模式传 undefined */
+  rowHeight: number | undefined,
+  /** 不定高模式对未测量行的估算高度；定高模式不使用 */
+  estimateHeight: number,
+  inner: RefObject<HTMLDivElement>,
+) => {
   const [scrollTop, setScrollTop] = useState(0);
+  /** 已测量的真实高度：行 id → 像素高。按 id 存，列表增删/排序后缓存不会错位 */
   const [measured, setMeasured] = useState<Map<number, number>>(() => new Map());
+  /** 每行参与计算的高度：定高不需要（返回空数组）；不定高时测过用真实值，没测过用估算值 */
   const heights = useMemo(() => {
-    return rows.map(row => measured.get(row.id) ?? guessHeight);
-  }, [guessHeight, measured, rows]);
-  /**
-   * 前缀和（教科书版）：prefix[i] = h[0] + … + h[i]，即第 i 行的底边位置，长度 n。
-   * 第 k 行占据 [prefix[k-1], prefix[k])，prefix[-1] 视为 0；总高 = prefix[n-1]。
-   */
-  const prefix = useMemo(() => {
-    const result: number[] = new Array(rows.length);
-    result[0] = heights[0];
-    for (let i = 1; i < result.length; i++) {
-      result[i] = result[i - 1] + heights[i];
+    if (rowHeight !== undefined) {
+      return [];
     }
-    return result;
-  }, [heights, rows.length]);
-  /** 二分：最小 i 使 prefix[i] > scrollTop，即底边超过 scrollTop 的第一行 = scrollTop 所在行 */
-  const findStartRow = useCallback((scrollTop: number) => {
-    let left = 0;
-    let right = prefix.length - 1;
-    while (left <= right) {
-      const mid = left + Math.floor((right - left) / 2);
-      if (prefix[mid] <= scrollTop) {
-        left = mid + 1;
-      } else {
-        right = mid - 1;
-      }
+    return rows.map((row) => measured.get(row.id) ?? estimateHeight);
+  }, [rowHeight, estimateHeight, measured, rows]);
+  /** 按模式选择布局策略：定高 O(1) 算术，不定高 O(n) 前缀和 + O(log n) 二分 */
+  const layout = useMemo(() => {
+    if (rowHeight !== undefined) {
+      return createFixedLayout(rows.length, rowHeight);
     }
-    return left;
-  }, [prefix]);
-  /**
-   * 二分：最小 j 使 prefix[j] >= 视口底边，该行是最后一条可见行，slice 右开所以 end = j + 1。
-   * 底边超过总高时 j = n，end = n + 1，由调用处夹回 n。
-   */
-  const findEndIndex = useCallback((scrollTop: number) => {
-    const target = scrollTop + height;
-    let left = 0;
-    let right = prefix.length - 1;
-    while (left <= right) {
-      const mid = left + Math.floor((right - left) / 2);
-      if (prefix[mid] >= target) {
-        right = mid - 1;
-      } else {
-        left = mid + 1;
-      }
-    }
-    return left + 1;
-  }, [prefix, height]);
-  /** 切片起点：所在行向上扩 OVERSCAN，顶部夹到 0 */
-  const startIndex = useMemo(() => {
-    return Math.max(0, findStartRow(scrollTop) - OVERSCAN);
-  }, [scrollTop, findStartRow]);
-  /** 切片终点：底边行向下扩 OVERSCAN，尾部夹到 n */
-  const endIndex = useMemo(() => {
-    return Math.min(rows.length, findEndIndex(scrollTop) + OVERSCAN);
-  }, [rows.length, scrollTop, findEndIndex]);
-  /** 滚动回调：只需更新 scrollTop，start/end/偏移全部由它派生 */
+    return createMeasuredLayout(heights);
+  }, [rowHeight, rows.length, heights]);
+  /** 滚动回调：只需更新 scrollTop，切片范围和偏移全部由它派生 */
   const handleScrollTop = useCallback((e: Event) => {
     const newScrollTop = (e.target as HTMLElement).scrollTop;
     setScrollTop(newScrollTop);
   }, []);
-  /** 切片容器向下偏移的像素：切片起点行的顶边 = 上一行的底边，第 0 行顶边为 0 */
-  const innerTransform = useMemo(() => {
-    return startIndex === 0 ? 0 : prefix[startIndex - 1];
-  }, [prefix, startIndex]);
+  /** 切片起点：所在行向上扩 OVERSCAN，顶部夹到 0 */
+  const startIndex = useMemo(() => {
+    return Math.max(0, layout.startRow(scrollTop) - OVERSCAN);
+  }, [layout, scrollTop]);
+  /** 切片终点：视口底边向下扩 OVERSCAN，尾部夹到 n */
+  const endIndex = useMemo(() => {
+    return Math.min(rows.length, layout.endIndex(scrollTop, height) + OVERSCAN);
+  }, [layout, rows.length, scrollTop, height]);
   /** 实际渲染的行 */
   const visibleRows = useMemo(() => rows.slice(startIndex, endIndex), [rows, startIndex, endIndex]);
-  /** 占位总高：最后一行的底边 */
-  const totalHeight = prefix[prefix.length - 1];
+  /** 测量回路（仅不定高）：DOM 提交后、浏览器绘制前，读出未测行的真实高度并回填。
+   * 定高模式下高度已知，第一行就直接返回，不做任何测量。 */
   useLayoutEffect(() => {
-    if (!inner.current) {
+    if (rowHeight !== undefined || !inner.current) {
       return;
     }
     const children = Array.from(inner.current.children);
     children.forEach((item, index) => {
+      // 第 index 个 DOM 节点 ↔ 切片第 index 行：高度问 DOM，身份问数据
       const row = visibleRows[index];
       if (measured.has(row.id)) {
         return;
       }
+      const realHeight = item.getBoundingClientRect().height;
       setMeasured((prev) => {
         const temp = new Map(prev);
-        temp.set(row.id, item.getBoundingClientRect().height);
+        temp.set(row.id, realHeight);
         return temp;
-      })
-    })
-  }, [inner, measured, visibleRows]);
+      });
+    });
+  }, [rowHeight, inner, measured, visibleRows]);
   return {
-    innerTransform,
-    totalHeight,
+    innerTransform: layout.offsetOf(startIndex),
+    totalHeight: layout.totalHeight,
     handleScrollTop,
     visibleRows,
     measured,

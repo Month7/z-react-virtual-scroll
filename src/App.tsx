@@ -1,9 +1,10 @@
 import { Listy } from './components/Listy'
-import { unknownRows } from './data'
+import { ROW_HEIGHT, fixedRows } from './data'
 
 function App() {
   return (
-    <Listy height={300} rows={unknownRows} guessHeight={40} />
+    // 定高：换成 <Listy height={300} rows={unknownRows} estimateHeight={40} /> 即为不定高
+    <Listy height={300} rows={fixedRows} rowHeight={ROW_HEIGHT} />
   )
 }
 
